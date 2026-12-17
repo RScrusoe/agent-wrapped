@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agent Wrapped</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=IBM+Plex+Mono:wght@400;500&display=block" rel="stylesheet">
+<style>
+  :root { --sans: 'Archivo', 'Arial Narrow', Arial, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #121212; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  body { font-family: var(--sans); user-select: none; -webkit-tap-highlight-color: transparent; }
+  #viewport { position: fixed; inset: 0; cursor: pointer; }
+  #stage { --ground: #ECE7DC; --ink: #121212; --accent: #FF4A1C;
+    position: absolute; left: 50%; top: 50%; width: 1080px; height: 1920px; transform-origin: center; overflow: hidden; background: var(--ground); color: var(--ink); }
+  body.capture #stage { left: 0; top: 0; transform: none !important; }
+  #gl { position: absolute; inset: 0; width: 1080px; height: 1920px; display: block; }
+  #overlay { position: absolute; inset: 0; pointer-events: none; }
+
+  .tx { position: absolute; left: 72px; right: 72px; text-align: left; will-change: transform, clip-path; line-height: 1.05; color: var(--ink); }
+  .acc, .tx .acc { color: var(--accent); }
+  .rule { border-top: 4px solid var(--ink); padding-top: 26px; }
+  .head { display: flex; justify-content: space-between; font-family: var(--mono); font-weight: 500; font-size: 26px; letter-spacing: .06em; text-transform: uppercase; border-bottom: 4px solid var(--ink); padding-bottom: 20px; }
+  .display { font-weight: 900; font-stretch: 62.5%; font-size: 168px; line-height: .86; text-transform: uppercase; letter-spacing: -.005em; }
+  .display.persona { font-size: 132px; }
+  .letters { overflow: hidden; padding-bottom: .06em; }
+  .letters .ch { display: inline-block; }
+  .num { font-weight: 900; font-stretch: 62.5%; font-size: 170px; line-height: .9; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .num-sm { font-weight: 900; font-stretch: 62.5%; font-size: 120px; line-height: .9; font-variant-numeric: tabular-nums; text-transform: uppercase; }
+  .h2 { font-weight: 800; font-stretch: 75%; font-size: 92px; line-height: .92; text-transform: uppercase; letter-spacing: -.005em; }
+  .lede { font-weight: 500; font-size: 46px; line-height: 1.16; letter-spacing: -.012em; }
+  .lede i { font-style: italic; }
+  .mono { font-family: var(--mono); font-size: 27px; line-height: 1.5; }
+  .tick { font-family: var(--mono); font-weight: 500; font-size: 22px; letter-spacing: .06em; }
+
+  .table { border-bottom: 3px solid var(--ink); }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 30px; border-top: 3px solid var(--ink); padding: 16px 0 14px; }
+  .row span { font-family: var(--mono); font-size: 26px; text-transform: uppercase; letter-spacing: .04em; }
+  .row b { font-weight: 800; font-stretch: 75%; font-size: 58px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70%; }
+
+  .agent { right: 72px; }
+  .agent-name { font-weight: 900; font-stretch: 62.5%; font-size: 92px; line-height: .9; text-transform: uppercase; }
+  .agent-meta { font-family: var(--mono); font-size: 25px; margin-top: 10px; }
+  .wall { right: auto; white-space: nowrap; font-weight: 900; font-stretch: 62.5%; font-size: 236px; line-height: .8; text-transform: uppercase; letter-spacing: -.01em; }
+  .wall.outline { color: transparent; -webkit-text-stroke: 3px var(--ink); }
+  .wall.acc { color: var(--accent); }
+  .band { right: auto; width: fit-content; max-width: 936px; background: var(--ink); color: var(--ground); padding: 18px 26px 14px; outline: 14px solid var(--ground); }
+  .num.band { padding: 22px 28px 8px; }
+  .blk { right: auto; display: flex; flex-direction: column; justify-content: space-between; padding: 18px 20px; background: var(--ink); color: var(--ground); overflow: hidden; }
+  .blk.lead { background: var(--accent); color: var(--ink); }
+  .blk b { font-weight: 900; font-stretch: 62.5%; line-height: .86; text-transform: uppercase; overflow-wrap: anywhere; }
+  .blk span { font-family: var(--mono); font-size: 24px; white-space: nowrap; }
+  .unit-name { font-family: var(--mono); font-weight: 500; font-size: 30px; right: auto; white-space: nowrap; }
+  .unit-val { font-family: var(--mono); font-size: 28px; }
+
+  #bars { position: absolute; top: 34px; left: 72px; right: 72px; display: flex; gap: 6px; z-index: 5; }
+  .seg { flex: 1; height: 5px; background: color-mix(in srgb, var(--ink) 25%, transparent); overflow: hidden; }
+  .seg i { display: block; height: 100%; background: var(--ink); transform-origin: left; transform: scaleX(0); }
+  #start, #end { position: absolute; inset: 0; z-index: 10; padding: 0 72px; display: flex; flex-direction: column; justify-content: center; gap: 34px; background: #ECE7DC; color: #121212; }
+  #start.gone { display: none; }
+  #end { display: none; background: transparent; align-items: flex-start; justify-content: flex-end; padding-bottom: 140px; }
+  #end.show { display: flex; }
+  .start-k { font-family: var(--mono); font-weight: 500; font-size: 26px; letter-spacing: .06em; text-transform: uppercase; border-bottom: 4px solid #121212; padding-bottom: 20px; }
+  .start-t { font-weight: 900; font-stretch: 62.5%; font-size: 300px; line-height: .82; text-transform: uppercase; }
+  .start-t span { color: #FF4A1C; }
+  .btn { align-self: flex-start; margin-top: 20px; padding: 28px 48px; border: 0; border-radius: 0; font: 800 44px var(--sans); font-stretch: 75%; text-transform: uppercase; color: #ECE7DC; background: #121212; cursor: pointer; }
+  .hint { font-family: var(--mono); font-size: 24px; }
+  .link { align-self: flex-start; padding: 0; border: 0; background: none; color: inherit; font: 500 26px var(--mono); text-decoration: underline; text-underline-offset: 6px; cursor: pointer; }
+  .end-row { display: flex; gap: 20px; }
+  .btn.alt { background: #FF4A1C; color: #121212; }
+  .btn.small { padding: 16px 30px; font-size: 32px; margin-top: 16px; text-decoration: none; display: inline-block; }
+  #cards { position: absolute; inset: 0; z-index: 20; display: none; flex-direction: column; gap: 30px; padding: 90px 72px 72px; overflow-y: auto; background: #ECE7DC; color: #121212; cursor: default; }
+  #cards.show { display: flex; }
+  .cards-head { display: flex; justify-content: space-between; font: 500 26px var(--mono); text-transform: uppercase; letter-spacing: .06em; border-bottom: 4px solid #121212; padding-bottom: 20px; }
+  #card-list { display: flex; flex-direction: column; gap: 56px; }
+  #card-list img { display: block; width: 100%; border: 3px solid #121212; }
+  body.capture #bars, body.capture #start, body.capture #end, body.capture #cards { display: none; }
+  .err { position: fixed; inset: 20px; color: #f88; font: 14px var(--mono); white-space: pre-wrap; z-index: 99; }
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div id="stage">
+    <canvas id="gl"></canvas>
+    <div id="overlay"></div>
+    <div id="bars"></div>
+    <div id="start">
+      <div class="start-k">Your year with coding agents</div>
+      <div class="start-t">Agent<br><span>Wrapped</span></div>
+      <button class="btn">Play — sound on</button>
+      <div class="hint">tap sides to skip · space to pause</div>
+      <button class="link" id="open-cards">Or just get the share cards →</button>
+    </div>
+    <div id="end"><div class="end-row"><button class="btn" id="replay">Replay</button><button class="btn alt" id="open-cards-end">Share cards</button></div></div>
+    <div id="cards">
+      <div class="cards-head"><span>Share cards · 1080×1350</span><button class="link" id="close-cards">Close ✕</button></div>
+      <div id="card-list"></div>
+      <button class="btn" id="save-all">Save all four</button>
+    </div>
+  </div>
+</div>
+<script id="stats" type="application/json">{}</script>
+<script type="module">/*__BUNDLE__*/</script>
+</body>
+</html>

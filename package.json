@@ -1,0 +1,20 @@
+{
+  "name": "agent-wrapped",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun player/build.ts",
+    "build:check": "bun player/build.ts --check",
+    "collect": "python3 collect.py --out out/stats.json",
+    "bake": "python3 collect.py --stats out/stats.json --bake player/dist/wrapped.template.html --html out/wrapped.html",
+    "dev": "bun player/build.ts && bun run bake && open out/wrapped.html",
+    "render": "bun render/render.ts"
+  },
+  "dependencies": {
+    "puppeteer-core": "^26.2.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5"
+  }
+}
