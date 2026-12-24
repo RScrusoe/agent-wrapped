@@ -1,14 +1,13 @@
 // Shareable print cards, 1080x1350 (the 4:5 feed format), drawn straight onto 2D canvases from the stats
 // so any browser can export them as PNGs without screenshots or a server.
 import { PAPER, INK, SIGNAL } from "./background.js";
-import { fmtInt, fmtShort, fmtHour, fmtDate } from "./format.js";
+import { fmtInt, fmtShort, fmtDate, harryPotterReads, harryPotterLine, plural } from "./format.js";
 
 export const CARD_W = 1080;
 export const CARD_H = 1350;
 const M = 72;
 const INNER = CARD_W - M * 2;
 const REPO = "github.com/RScrusoe/agent-wrapped";
-const WAR_AND_PEACE_WORDS = 587287;
 
 const ON_INK = { ground: INK, ink: PAPER, accent: SIGNAL };
 const ON_PAPER = { ground: PAPER, ink: INK, accent: SIGNAL };
@@ -155,8 +154,8 @@ function tokensCard(stats, footer) {
   text(ctx, big, M - 6, 720, font.display(size), pal.accent);
   text(ctx, "TOKENS PROCESSED", M, 860, font.display(fitSize(ctx, "TOKENS PROCESSED", font.display, 150, INNER)), pal.ink);
   rule(ctx, 1048, pal.ink);
-  const copies = fmtInt((T.tokens * 0.75) / WAR_AND_PEACE_WORDS);
-  text(ctx, `That's ${copies} copies of War and Peace.`, M, 1110, font.body(fitSize(ctx, `That's ${copies} copies of War and Peace.`, font.body, 44, INNER)), pal.ink);
+  const reads = harryPotterLine(T.tokens);
+  text(ctx, reads, M, 1110, font.body(fitSize(ctx, reads, font.body, 44, INNER)), pal.ink);
   text(ctx, `${fmtInt(T.prompts)} prompts · ${fmtInt(T.activeHours)} hours · ${fmtInt(T.sessions)} sessions`, M, 1170, font.mono(26), pal.ink);
   return canvas;
 }
@@ -173,11 +172,11 @@ function calendarCard(stats, footer) {
   text(ctx, label, M, 800, font.h2(96), pal.ink);
   text(ctx, date, M + lw, 800, font.h2(96), pal.accent);
   const valentine = bd.date.slice(5) === "02-14";
-  text(ctx, `${fmtInt(bd.prompts)} prompts${valentine ? ". On Valentine's Day." : " in one day."}`, M, 866, font.body(44), pal.ink);
+  text(ctx, `${plural(bd.prompts, "prompt")}${valentine ? ". On Valentine's Day." : " in one day."}`, M, 866, font.body(44), pal.ink);
   tableRows(ctx, pal, [
-    ["Longest streak", `${stats.streak.days} days`],
+    ["Longest streak", plural(stats.streak.days, "day")],
     ["Days with an agent", `${fmtInt(stats.totals.activeDays)} / 365`],
-    ["Peak hour", fmtHour(stats.habits.peakHour)],
+    ["On weekends", `${Math.round(stats.habits.weekendPct)}%`],
   ], 920);
   return canvas;
 }
@@ -199,7 +198,7 @@ function personaCard(stats, footer) {
   return canvas;
 }
 
-function posterCard(stats, layout, footer) {
+function posterCard(stats, footer) {
   const pal = ON_PAPER, T = stats.totals, P = stats.persona;
   const { canvas, ctx } = newCard(pal);
   frame(ctx, pal, "Agent Wrapped", String(stats.year), footer);
@@ -220,37 +219,38 @@ function posterCard(stats, layout, footer) {
       text(ctx, v, x, y + 148, font.display(fitSize(ctx, v, font.display, 116, cellW)), i === 0 ? pal.accent : pal.ink);
     });
 
-  rule(ctx, 790, pal.ink);
-  ctx.letterSpacing = "1px";
-  text(ctx, "THE YEAR, ONE DOT PER DAY", M, 826, font.mono(20, 500), pal.ink);
-  ctx.letterSpacing = "0px";
-  calendarDots(ctx, pal, stats, { x0: M, y0: 846, width: INNER, rowH: 16, maxR: 7.5, labels: false });
-
-  const topAgent = layout.agents[0], topProject = stats.topProjects[0], topTool = stats.topTools[0];
+  // Six small, personal facts instead of a chart: top tool/project/peak hour come out the same for almost everyone.
+  const H = stats.habits, bd = stats.busiestDay;
   const facts = [
-    ["Top agent", topAgent ? topAgent.label : "—"],
-    ["Top project", topProject ? topProject.name : "—"],
-    ["Top tool", topTool ? topTool.name : "—"],
-  ];
+    ["Harry Potter, read", harryPotterReads(T.tokens) >= 1.5 && `${fmtInt(harryPotterReads(T.tokens))}×`],
+    ["Longest streak", stats.streak.days > 1 && `${stats.streak.days} days`],
+    ["Said please", stats.manners.please && `${fmtInt(stats.manners.please)}×`],
+    ["Swore", stats.swears.total && `${fmtInt(stats.swears.total)}×`],
+    [bd && `Prompts on ${fmtDate(bd.date)}`, bd && bd.prompts > 1 && fmtInt(bd.prompts)],
+    ["Hit Esc on it", H.interrupts && `${fmtInt(H.interrupts)}×`],
+    ["Longest prompt", H.longestPromptChars && `${fmtShort(H.longestPromptChars)} chars`],
+    ["On weekends", H.weekendPct && `${Math.round(H.weekendPct)}%`],
+    ["Projects", T.projects && fmtInt(T.projects)],
+  ].filter(([, v]) => v).slice(0, 6);
   const colW = (INNER - 48) / 3;
   facts.forEach(([k, v], i) => {
-    const x = M + i * (colW + 24);
+    const x = M + (i % 3) * (colW + 24), y = 800 + Math.floor(i / 3) * 216;
     ctx.fillStyle = pal.ink;
-    ctx.fillRect(x, 1066, colW, 4);
+    ctx.fillRect(x, y, colW, 4);
     ctx.letterSpacing = "1px";
-    text(ctx, k.toUpperCase(), x, 1104, font.mono(20, 500), pal.ink);
+    text(ctx, k.toUpperCase(), x, y + 40, font.mono(20, 500), pal.ink);
     ctx.letterSpacing = "0px";
-    text(ctx, v.toUpperCase(), x, 1180, font.h2(fitSize(ctx, v.toUpperCase(), font.h2, 56, colW)), pal.ink);
+    text(ctx, v, x, y + 134, font.display(fitSize(ctx, v, font.display, 88, colW - 16)), pal.ink);
   });
   return canvas;
 }
 
-export function buildCards(stats, layout) {
+export function buildCards(stats) {
   const footer = `${stats.name || "you"} · made locally`;
   return [
     { name: "01-tokens", canvas: tokensCard(stats, footer) },
     { name: "02-calendar", canvas: calendarCard(stats, footer) },
     { name: "03-persona", canvas: personaCard(stats, footer) },
-    { name: "04-poster", canvas: posterCard(stats, layout, footer) },
+    { name: "04-poster", canvas: posterCard(stats, footer) },
   ];
 }

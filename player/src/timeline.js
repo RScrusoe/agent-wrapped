@@ -2,9 +2,8 @@
 // Every scene time is local (seconds from scene start); main.js converts to global time.
 import { PAPER, INK, SIGNAL } from "./background.js";
 import { STAGE_W, CAM_Z, VIS_W, VIS_H, px2w } from "./formations.js";
-import { fmtInt, fmtShort, fmtHour, fmtDate, escapeHtml as esc, censor, smooth, easeInOutCubic, lerp } from "./format.js";
+import { fmtInt, fmtShort, fmtHour, fmtDate, escapeHtml as esc, censor, harryPotterLine, plural, smooth, easeInOutCubic, lerp } from "./format.js";
 
-const WAR_AND_PEACE_WORDS = 587287;
 const DEFAULT_CAM = { p: [0, 0, CAM_Z], l: [0, 0, 0] };
 const SCENE_COUNT = 12;
 
@@ -87,7 +86,6 @@ export function buildTimeline(stats, layout) {
   });
 
   // ---------------------------------------------------------------- 2. tokens
-  const copies = (T.tokens * 0.75) / WAR_AND_PEACE_WORDS;
   const wallRows = 9;
   scene({
     id: "tokens", dur: 10, palette: ON_PAPER, particles: false,
@@ -101,24 +99,28 @@ export function buildTimeline(stats, layout) {
         fx: "marquee", speed: i % 2 ? 90 : -90, offset: i % 2 ? -1400 : -200 - i * 37,
       })),
       head("Tokens processed"),
-      { cls: "num band", y: 560, at: 0.7, fx: "count", to: T.tokens, dur: 3.2, format: fmtInt },
-      { html: `That's ${acc(fmtInt(copies))} copies<br>of <i>War and Peace</i>.`, cls: "lede band", y: 1000, at: 3.8, fx: "slide" },
+      // 170px fits about 13 characters in the band; heavier users reach 14+ ("26,497,367,504").
+      { cls: "num band", y: 560, at: 0.7, fx: "count", to: T.tokens, dur: 3.2, format: fmtInt,
+        style: `font-size:${Math.min(170, Math.floor(2200 / fmtInt(T.tokens).length))}px` },
+      { html: harryPotterLine(T.tokens, acc, "<br>"), cls: "lede band", y: 1000, at: 3.8, fx: "slide" },
       { html: `Your agents wrote back ${fmtShort(T.outputTokens)} tokens.<br>You read maybe 3% of them.`, cls: "mono band", y: 1300, at: 5.4, fx: "slide" },
     ],
   });
 
   // ---------------------------------------------------------------- 3. time
   const ls = stats.longestSession;
+  // Only topProjects gets reviewed before baking, so a name renamed or hidden there must not resurface here.
+  const lsProject = ls && stats.topProjects.some((p) => p.name === ls.project) ? ` on ${esc(ls.project)}` : "";
   scene({
     id: "time", dur: 8, palette: ON_SIGNAL,
     music: { ...full, snare: 0, hats: 1 }, sfx: [],
     keys: [{ at: 0, form: "hours", morph: 2.2, turb: 0.9 }],
     texts: [
       head("Time together"),
-      { html: `That's ${acc((T.activeHours / 24).toFixed(1))} full days.<br>Nonstop.`, cls: "h2", y: 920, at: 1.6 },
+      { html: T.activeHours >= 48 ? `That's ${acc((T.activeHours / 24).toFixed(1))} full days.<br>Nonstop.` : `That's ${acc(fmtInt(T.activeHours * 60))} minutes.<br>Nonstop.`, cls: "h2", y: 920, at: 1.6 },
       { html: table([["Sessions", fmtInt(T.sessions)], ["Prompts", fmtInt(T.prompts)], ["Active days", fmtInt(T.activeDays)]]), cls: "plain", y: 1150, at: 2.6 },
       ls && ls.hours > 0 && {
-        html: `Longest session: ${ls.hours}h on ${esc(ls.project)}<br>with ${esc(agentLabel(stats, ls.agent))}`,
+        html: `Longest session: ${ls.hours}h${lsProject}<br>with ${esc(agentLabel(stats, ls.agent))}`,
         cls: "mono", y: 1560, at: 4.2,
       },
     ],
@@ -136,7 +138,7 @@ export function buildTimeline(stats, layout) {
       ...layout.agents.map((a, i) => ({
         html: `<div class="agent-name${i === 0 ? " acc" : ""}">${esc(a.label)}</div>
           <div class="agent-meta">${pct((a.prompts / promptTotal) * 100)} of prompts · ${fmtInt(a.activeHours)}h</div>
-          <div class="agent-meta">${fmtShort(a.tokens)} tokens · loves ${esc(a.topTool || "—")}</div>`,
+          <div class="agent-meta">${fmtShort(a.tokens)} tokens${a.topTool ? ` · loves ${esc(a.topTool)}` : ""}</div>`,
         cls: "agent", x: 480, y: layout.agentOrbs[i].py - 86, at: 1.2 + i * 0.3, fx: "slide",
       })),
       topModel && { html: `Favourite brain: ${esc(topModel.name)} · ${pct(topModel.share * 100)} of tokens`, cls: "mono rule", y: 1660, at: 3.4 },
@@ -144,6 +146,7 @@ export function buildTimeline(stats, layout) {
   });
 
   // ---------------------------------------------------------------- 5. clock
+  const hourShare = (from, to) => stats.hourly.slice(from, to).reduce((a, b) => a + b, 0) / Math.max(1, T.prompts) * 100;
   const clockCam = { p: [0, 0.4, 42], l: [0, 0.4, 0] };
   const hourLabel = (h, r = 6.55) => {
     const a = Math.PI / 2 - (h / 24) * Math.PI * 2;
@@ -161,8 +164,8 @@ export function buildTimeline(stats, layout) {
     texts: [
       head("When you code"),
       hourLabel(0), hourLabel(6), hourLabel(12), hourLabel(18),
-      { html: `Peak hour ${acc(fmtHour(H.peakHour))}`, cls: "h2 rule", y: 1390, at: 3.4, fx: "slam" },
-      { html: table([["Favourite day", esc(H.peakWeekday)], ["Weekends", pct(H.weekendPct)], ["After midnight", pct(H.nightOwlPct)]]), cls: "plain", y: 1500, at: 4.2 },
+      { html: `${acc(`${esc(H.peakWeekday)}s`)}, mostly.`, cls: "h2 rule", y: 1390, at: 3.4, fx: "slam" },
+      { html: table([["Weekends", pct(H.weekendPct)], ["After 6 PM", pct(hourShare(18, 24))], ["After midnight", pct(H.nightOwlPct)]]), cls: "plain", y: 1500, at: 4.2 },
       { text: nightJoke(H), cls: "mono", y: 1780, at: 6.0 },
     ],
   });
@@ -184,16 +187,16 @@ export function buildTimeline(stats, layout) {
       { text: "Jan → Dec, one block per day", cls: "tick", x: 72, y: 168, at: 0.6 },
       { html: `Busiest day ${acc(fmtDate(bd.date))}`, cls: "h2 rule", y: 1390, at: 3.4, fx: "slam" },
       {
-        html: valentine ? `${fmtInt(bd.prompts)} prompts. On Valentine's Day.`
-          : `${fmtInt(bd.prompts)} prompts on a ${weekdayOf(bd.date)}. Unstoppable.`,
+        html: valentine ? `${plural(bd.prompts, "prompt")}. On Valentine's Day.`
+          : `${plural(bd.prompts, "prompt")} on a ${weekdayOf(bd.date)}. Unstoppable.`,
         cls: "lede", y: 1510, at: 4.0,
       },
-      { html: table([["Longest streak", `${stats.streak.days} days`], ["Days with an agent", `${fmtInt(T.activeDays)} / 365`]]), cls: "plain", y: 1640, at: 4.8 },
+      { html: table([["Longest streak", plural(stats.streak.days, "day")], ["Days with an agent", `${fmtInt(T.activeDays)} / 365`]]), cls: "plain", y: 1640, at: 4.8 },
     ],
   });
 
   // ---------------------------------------------------------------- 7. projects
-  const topShare = layout.projects[0] ? layout.projects[0].prompts / layout.projectTotal : 0;
+  const offChart = T.projects - layout.projects.length;
   scene({
     id: "projects", dur: 8, palette: ON_PAPER, particles: false,
     music: full, sfx: [{ t: 0.5, type: "impact" }],
@@ -212,13 +215,13 @@ export function buildTimeline(stats, layout) {
           x: b.x + gap, y: b.y + gap, at: 0.5 + i * 0.16, fx: i === 0 ? "slam" : "slide",
         };
       }),
-      { html: `${acc(fmtInt(T.projects))} projects touched this year`, cls: "lede rule", y: 1420, at: 2.6 },
-      layout.projects[0] && { text: `${layout.projects[0].name} alone took ${pct(topShare * 100)} of your prompts.`, cls: "mono", y: 1590, at: 3.4 },
+      { html: `${acc(fmtInt(T.projects))} ${T.projects === 1 ? "project" : "projects"} touched this year`, cls: "lede rule", y: 1420, at: 2.6 },
+      offChart > 0 && { text: `…and ${fmtInt(offChart)} more that didn't fit here.`, cls: "mono", y: 1590, at: 3.4 },
     ],
   });
 
   // ---------------------------------------------------------------- 8. tools
-  const topTool = stats.topTools[0];
+  const secsPerCall = T.toolCalls > 0 ? (T.activeHours * 3600) / T.toolCalls : 0;
   const skill = stats.topSkills[0], cmd = stats.topSlashCommands[0];
   scene({
     id: "tools", dur: 8, palette: ON_INK,
@@ -227,12 +230,12 @@ export function buildTimeline(stats, layout) {
     texts: [
       head("Tools of the trade"),
       ...layout.toolUnits.rows.flatMap((row, i) => [
-        { text: row.name, cls: `unit-name${i === 0 ? " acc" : ""}`, x: 72, y: row.y - 20, at: 0.8 + i * 0.1, fx: "slide" },
+        { text: row.name.length > 13 ? `${row.name.slice(0, 12)}…` : row.name, cls: `unit-name${i === 0 ? " acc" : ""}`, x: 72, y: row.y - 20, at: 0.8 + i * 0.1, fx: "slide" },
         { text: fmtShort(row.count), cls: "unit-val", style: "left:auto;right:72px;text-align:right", y: row.y - 20, at: 1.0 + i * 0.1 },
       ]),
       { text: `● = ${fmtShort(layout.toolUnits.perUnit)} calls`, cls: "tick", x: 72, y: 1200, at: 1.6 },
       { cls: "num-sm rule", y: 1320, at: 1.6, fx: "count", to: T.toolCalls, dur: 2.2, format: (v) => `${fmtInt(v)} calls` },
-      topTool && { html: `${esc(topTool.name)} alone: ${acc(fmtInt(topTool.count))}.<br>Basically a terminal with a personality.`, cls: "lede", y: 1490, at: 3.4 },
+      secsPerCall >= 1 && { html: `That's ${acc(`one every ${plural(Math.round(secsPerCall), "second")}`)},<br>for ${plural(Math.round(T.activeHours), "hour")}.`, cls: "lede", y: 1490, at: 3.4 },
       (skill || cmd) && {
         text: [skill && `fave skill ${skill.name}`, cmd && `most typed ${cmd.name} ×${cmd.count}`].filter(Boolean).join("   ·   "),
         cls: "mono", y: 1720, at: 4.6,
@@ -246,7 +249,7 @@ export function buildTimeline(stats, layout) {
     id: "swears", dur: 8, palette: ON_SIGNAL,
     music: { pad: 0.35, arp: 0, kick: 1, snare: 1, hats: 2, bass: 1, dirty: true, cutoff: 700 },
     sfx: [{ t: 0, type: "impact" }, ...bleeps.map((t) => ({ t, type: "bleep", dur: 0.32 }))],
-    keys: [{ at: 0, form: S.total > 0 ? "swear" : "heart", morph: 1.0, turb: 1.4 }],
+    keys: [{ at: 0, form: "swear", morph: 1.0, turb: 1.4 }],
     camera: (lt) => ({ p: [Math.sin(lt * 23) * 0.05, Math.cos(lt * 19) * 0.05, CAM_Z], l: [0, 0, 0] }),
     fx: (lt) => {
       const hit = bleeps.reduce((m, b) => Math.max(m, lt >= b ? Math.exp(-(lt - b) * 7) : 0), 0);
@@ -281,8 +284,8 @@ export function buildTimeline(stats, layout) {
       { text: "You said please", cls: "lede", y: 1050, at: 0.8 },
       { cls: "num", y: 1115, at: 0.9, fx: "count", to: M.please, dur: 1.8, format: (v) => `${fmtInt(v)}×` },
       { html: `and thanks ${acc(`${fmtInt(M.thanks)}×`)}`, cls: "h2 rule", y: 1330, at: 2.3 },
-      { text: M.thanks < M.please / 10 ? "Polite to start. Busy to finish." : "Raised right.", cls: "lede", y: 1460, at: 3.1 },
-      { text: `You hit Esc on your agent ${fmtInt(H.interrupts)} times.`, cls: "mono", y: 1620, at: 3.8 },
+      { text: M.please === 0 ? "Straight to business." : M.thanks < M.please / 10 ? "Polite to start. Busy to finish." : "Raised right.", cls: "lede", y: 1460, at: 3.1 },
+      { text: H.interrupts ? `You hit Esc on your agent ${plural(H.interrupts, "time")}.` : "You never hit Esc. Not once.", cls: "mono", y: 1620, at: 3.8 },
     ],
   });
 
@@ -310,7 +313,6 @@ export function buildTimeline(stats, layout) {
 
   // ---------------------------------------------------------------- 12. outro
   const topAgent = layout.agents[0];
-  const topProject = stats.topProjects[0];
   scene({
     id: "outro", dur: 10, palette: ON_PAPER,
     music: (lt) => (lt < 6 ? { ...full, snare: 0 } : { pad: 1, arp: 0.5, cutoff: 900 }),
@@ -325,8 +327,8 @@ export function buildTimeline(stats, layout) {
         html: table([
           ["Tokens", fmtShort(T.tokens)], ["Hours", fmtInt(T.activeHours)],
           ["Prompts", fmtInt(T.prompts)], ["Sessions", fmtInt(T.sessions)],
-          ["Top agent", topAgent ? esc(topAgent.label) : "—"], ["Top project", topProject ? esc(topProject.name) : "—"],
-          ["Peak hour", fmtHour(H.peakHour)], ["Swears", fmtInt(S.total)],
+          ["Top agent", topAgent ? esc(topAgent.label) : "—"], ["Longest streak", stats.streak.days ? plural(stats.streak.days, "day") : "—"],
+          ["Said please", `${fmtInt(M.please)}×`], ["Swears", fmtInt(S.total)],
         ]),
         cls: "plain", y: 520, at: 1.4, out: 9.9,
       },
@@ -393,6 +395,7 @@ function agentLabel(stats, id) {
 
 function nightJoke(h) {
   if (h.nightOwlPct >= 15) return "Sleep is a suggestion, apparently.";
+  if (h.weekendPct >= 28) return "Weekends are just weekdays with fewer meetings.";
   if (h.peakHour >= 9 && h.peakHour <= 17) return "A daylight hacker. Your therapist approves.";
   if (h.peakHour >= 18) return "The evening shift. Dinner can wait.";
   return "Early bird gets the merge.";

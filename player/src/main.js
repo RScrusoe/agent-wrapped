@@ -8,6 +8,7 @@ import { buildCards } from "./cards.js";
 import { Overlay } from "./overlay.js";
 import { computeLayout, buildTimeline } from "./timeline.js";
 import { buildEvents, createMusic, renderWav } from "./audio.js";
+import { createVideoEncoder } from "./video.js";
 import { clamp, smooth, lerp, easeInOutCubic } from "./format.js";
 
 const params = new URLSearchParams(location.search);
@@ -139,15 +140,22 @@ async function boot() {
     wav = await renderWav(scenes, duration);
     return wav.length;
   };
-  window.audioChunk = (offset, size) => {
-    const part = wav.subarray(offset, offset + size);
+  const base64Chunk = (bytes, offset, size) => {
+    const part = bytes.subarray(offset, offset + size);
     let bin = "";
     for (let k = 0; k < part.length; k += 0x8000) bin += String.fromCharCode.apply(null, part.subarray(k, k + 0x8000));
     return btoa(bin);
   };
+  window.audioChunk = (offset, size) => base64Chunk(wav, offset, size);
+
+  let encoder = null, mp4 = null;
+  window.startVideo = (fps) => (encoder = createVideoEncoder({ scenes, duration, fps })).start();
+  window.addVideoFrame = (jpegBase64) => encoder.addFrame(jpegBase64);
+  window.finishVideo = async () => (mp4 = await encoder.finish()).length;
+  window.videoChunk = (offset, size) => base64Chunk(mp4, offset, size);
 
   let cards = null;
-  const getCards = () => (cards ||= buildCards(stats, layout));
+  const getCards = () => (cards ||= buildCards(stats));
   window.renderCards = () => getCards().map((c) => ({ name: c.name, dataUrl: c.canvas.toDataURL("image/png") }));
 
   renderAt(Number(params.get("t") || 0));

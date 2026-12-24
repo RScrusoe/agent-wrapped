@@ -49,3 +49,17 @@ export function seeded(seed) {
     return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+// All seven books together run about 1.08M words; ~0.75 English words per token.
+const HARRY_POTTER_SERIES_WORDS = 1084170;
+export const harryPotterReads = (tokens) => (tokens * 0.75) / HARRY_POTTER_SERIES_WORDS;
+
+export const plural = (n, one, many = `${one}s`) => `${fmtInt(n)} ${n === 1 ? one : many}`;
+
+// Light users can have too few tokens for a whole re-read, and "read 0 times" reads like a bug.
+export function harryPotterLine(tokens, mark = (s) => s, br = " ") {
+  const reads = harryPotterReads(tokens), books = reads * 7;
+  if (reads >= 1.5) return `That's every Harry Potter book,${br}read ${mark(fmtInt(reads))} times.`;
+  if (books >= 1.5) return `That's ${mark(fmtInt(books))} Harry Potter books'${br}worth of words.`;
+  return `That's ${mark(`${Math.max(1, Math.round(books * 100))}%`)} of a${br}Harry Potter book.`;
+}

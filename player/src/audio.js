@@ -296,13 +296,26 @@ export function createMusic(ctx, { from = 0, end, fadeIn = 1.2 }) {
   };
 }
 
-export async function renderWav(scenes, duration, sampleRate = 48000) {
+const STEP = 1, AHEAD = 0.5;
+
+export async function renderAudioBuffer(scenes, duration, sampleRate = 48000) {
   const ctx = new OfflineAudioContext(2, Math.ceil(duration * sampleRate), sampleRate);
   const music = createMusic(ctx, { end: duration });
   const events = buildEvents(scenes, duration);
-  music.play(events, -1, duration + 1, (t) => Math.max(0, t));
-  const buf = await ctx.startRendering();
-  return encodeWav(buf);
+  const schedule = (from, to) => music.play(events, from, to, (t) => Math.max(0, t));
+  // Scheduling every note up front keeps thousands of idle nodes in the graph and takes minutes
+  schedule(-1, STEP + AHEAD);
+  for (let t = STEP; t < duration; t += STEP) {
+    ctx.suspend(t).then(() => {
+      schedule(t + AHEAD, t + STEP + AHEAD);
+      ctx.resume();
+    });
+  }
+  return ctx.startRendering();
+}
+
+export async function renderWav(scenes, duration) {
+  return encodeWav(await renderAudioBuffer(scenes, duration));
 }
 
 function encodeWav(buf) {

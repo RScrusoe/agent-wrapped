@@ -11,6 +11,7 @@
     "render": "bun render/render.ts"
   },
   "dependencies": {
+    "mediabunny": "^1.66.8",
     "puppeteer-core": "^26.2.0",
     "three": "0.187.0"
   },
