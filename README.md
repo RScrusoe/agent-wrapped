@@ -10,4 +10,4 @@ Follow https://raw.githubusercontent.com/RScrusoe/agent-wrapped/main/wrapped.md
 
 The animated page opens in Chrome first. Then the share cards (PNG) and the video (MP4) are saved to `~/Downloads/agent-wrapped`. You need only Python 3 and Chrome (on Windows: the page and cards, no video).
 
-Everything runs on your machine. Before building, your agent shows you every name that will appear on screen so you can rename or hide it. Nothing is uploaded. Claude Code deletes old transcripts, so tokens from those months are estimated from its own `/stats` totals when available. The full steps are in [wrapped.md](wrapped.md).
+Everything runs on your machine. Nothing is uploaded. Your project names appear on screen, so check them before you share; ask your agent to rename or hide any. Claude Code deletes old transcripts, so tokens from those months are estimated from its own `/stats` totals when available. The full steps are in [wrapped.md](wrapped.md).
