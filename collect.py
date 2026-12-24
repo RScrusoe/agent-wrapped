@@ -29,11 +29,59 @@ from datetime import date, datetime, timedelta, timezone
 HOME = os.path.expanduser("~")
 IDLE_GAP_SECONDS = 15 * 60
 
-SWEAR_RE = re.compile(
-    r"\b(fuck\w*|shit\w*|bullshit|damn\w*|wtf|crap\w*|bloody|bastard\w*|ass(?:hole)?s?|dumbass|"
-    r"stupid|idiot\w*|dumb|hell|bitch\w*|piss\w*|screw(?:ed)?|ffs|omfg|stfu)\b",
-    re.I,
-)
+# Shown word -> spellings. Left out on purpose because they are usually innocent: "bc" (because), "mc",
+# "chod"/"chodo" (Hindi for "leave it"), "sale", "rand", and names such as Shital, Harshit and Zaveri.
+SWEARS = {
+    "fuck": r"(?:mother|dumb|cluster|mind)?fuck\w*|mofos?|fck\w*|fuk(?:in|ing|ed)?|fkin?g?|ffs|stfu",
+    "wtf": r"wtf+|omfg|wth",
+    "shit": r"(?:bull|horse|dog|bat)?shit(?:s|t\w*|e|head|hole|show|load|storm|face)?",
+    "damn": r"(?:god)?damn\w*",
+    "crap": r"crap\w*",
+    "ass": r"ass(?:es)?|arse",
+    "asshole": r"(?:ass|arse)holes?|(?:dumb|jack)ass(?:es)?",
+    "bitch": r"bitch\w*",
+    "bastard": r"bastard\w*",
+    "piss": r"piss\w*",
+    "dick": r"dick(?:s|heads?)?",
+    "cunt": r"cunts?",
+    "idiot": r"idiot\w*",
+    "moron": r"moron\w*",
+    "stupid": r"stupid\w*",
+    "dumb": r"dumb",
+    "bloody": r"bloody",
+    "hell": r"hell",
+    "screw": r"screw(?:ed)?",
+    # Hindi and Marathi, typed in English letters or Devanagari
+    "madarchod": r"(?:m+a+d+[ae]+r|mother)[ -]?ch?[ou]+[dt]h?\w*|mkc|D(?:मादरचो|मादरच्यो|मदरचो)",
+    "madarzat": r"m+a+d+[ae]+r[ -]?(?:z|j|jh)h?a+[dt]h?\w*|D(?:मादरजा|मादरझा)",
+    "bhenchod": r"(?:b+h?e+h?[ae]*n|bah[ae]n)[ -]?ch?[ou]+[dt]h?\w*|D(?:बहनचो|बहेनचो|भेनचो|भैनचो|बेनचो)",
+    "bhosdike": r"bh?o+sa?r?d+[aiey]\w*|bsdk|bkl|D(?:भोसड|भोसडी)",
+    "chutiya": r"ch(?:u+|oo)t+(?:i+|e+)?y+[aeo]\w*|chu+t(?:iye|ad|mar\w*)?|chut+e|D(?:चूति|चुति|चुत्य|चूत)",
+    "gandu": r"ga+nd(?:u+|oo|ya|it|it?ali|mast[iy]|fat\w*|phat\w*)?|D(?:गांड(?!ूळ|ुळ)|गाँड|गाण्ड)",
+    "lavda": r"l(?:a+[vw]+a?|au|ou|aw|o+)d(?:a+|e+|u+|o+|oo|y[ae]\w*|yat)|lund|lulli|D(?:लवड|लौड|लवडय|लोडू|लंड|लण्ड)",
+    "zhatu": r"(?:z|j)h?a+n?t+(?:u+|oo|ya|ye|e)|(?:zh|jh)a+n?t|D(?:झाट|झाँट|झांट|झाटू)",
+    "zavadya": r"zh?a+va+d\w+|zh?a+v(?:la|li|lya|nya|ne|to)|yed+zh?a+v\w*|D(?:झवाड|झवल|झवण|झवा|येडझव)",
+    "bhadva": r"bh?a+d[vw]+[aey]\w*|bh?a+d+kha+u|D(?:भडव|भडवा|भाडखा|भाडख)",
+    "randi": r"ra+ndi(?:ya)?|ra+nd(?:e?chya|wa)|chh?ina+l|D(?:रंडी|रण्डी|रांड|रांडे|छिनाल)",
+    "aaighalya": r"a+[iy]\s?gh?a+l\w+|a+i?chya\s(?:ga+va+t|ga+ndi?t)|D(?:आईघाल|आयघाल)",
+    "bakchod": r"ba+k[ -]?chod\w*|bhika+rcho[dt]\w*|chodu|chud(?:a+i|wa\w*)|D(?:बकचो|भिकारचो|चोदू|चुदाई)",
+    "pucchi": r"pu+c+h+i+|ph?o+dri|D(?:पुच्ची|फोदरी)",
+    "harami": r"hara+m(?:i+|kho+r\w*|za+d\w*)|D(?:हरामी|हरामख|हरामज)",
+    "kamina": r"ka+mi+n(?:a+|e+|ey|i)|D(?:कमीन|कमिन)",
+    "kutta": r"kut+(?:a+|e+|i+|iya)|kutr(?:a|ya|e)|D(?:कुत्ता|कुत्ते|कुत्ति|कुत्र्या)",
+    "saala": r"sa+la+|saale+|D(?:साला|साले)(?![\u0900-\u097f])",
+    "bewakoof": r"be+[vw]a?ku+f\w*|be+[vw]a?koof\w*|D(?:बेवकूफ|बेवकुफ)",
+    "gadha": r"gadh(?:a+|e+|ya)|nala+yak|murkh|yed(?:ya|zh?ava|pat)|ba+va?lat|D(?:गधा|गधे|गाढव|नालायक|मूर्ख|येड्या|येडपट|बावळट)",
+    "tatti": r"tat+i+|D(?:टट्टी)",
+    "suar": r"su+[av]+r|suw+ar|D(?:सुअर|सूअर)",
+}
+# Python treats Devanagari vowel signs as word breaks, so \b does not work there. "D" stands for "not in
+# the middle of a Devanagari word", which keeps England (इंग्लंड) from matching.
+SWEAR_RE = re.compile("|".join(
+    "(%s)" % "|".join([r"\b(?:%s)\b" % latin] + ([r"(?<![\u0900-\u097f])" + native] if native else []))
+    for latin, _, native in (spellings.partition("|D") for spellings in SWEARS.values())), re.I)
+SWEAR_NAMES = list(SWEARS)
+STRETCHED_RE = re.compile(r"([a-z])\1{2,}", re.I)  # fuuuuck, madarchoddd
 PLEASE_RE = re.compile(r"\b(please|pls|plz)\b", re.I)
 THANKS_RE = re.compile(r"\b(thanks?|thank you|thx|ty)\b", re.I)
 WTF_RE = re.compile(r"\b(why|wtf)\b.*\?{2,}|\?{3,}", re.I)
@@ -124,13 +172,12 @@ class Stats:
         self.weekday_hour[d.weekday()][d.hour] += 1
         self.counts["prompts_" + s["agent"]] += 1
         self.prompt_lengths.append(len(text))
-        swears = [w.lower() for w in SWEAR_RE.findall(text)]
+        swears = find_swears(text)
         if swears:
             self.counts["swears"] += len(swears)
             self.counts["swear_prompts"] += 1
             self.swears_by_day[d.date().isoformat()] += len(swears)
-            for w in swears:
-                self.swear_words[normalize_swear(w)] += 1
+            self.swear_words.update(swears)
         self.counts["please"] += len(PLEASE_RE.findall(text))
         self.counts["thanks"] += len(THANKS_RE.findall(text))
         letters = [c for c in text if c.isalpha()]
@@ -156,11 +203,8 @@ class Stats:
         self.tools_by_agent[agent][name] += 1
 
 
-def normalize_swear(w):
-    for root in ("fuck", "shit", "damn", "crap", "bitch", "piss", "idiot", "bastard"):
-        if w.startswith(root):
-            return root
-    return w
+def find_swears(text):
+    return [SWEAR_NAMES[m.lastindex - 1] for m in SWEAR_RE.finditer(STRETCHED_RE.sub(r"\1", text))]
 
 
 def pretty_tool(name):
@@ -249,6 +293,7 @@ class ClaudeReader:
         # What stats-cache.json would hold for the same transcripts, see recover_deleted_usage
         self.cache_tokens = Counter()  # (root, day, model) -> input + output
         self.cache_tools = Counter()  # (root, day) -> tool calls
+        self.real_tokens = Counter()  # (root, local day, model) -> tokens, each reply once
         self.repeated = Counter()
 
     def read(self, root, path):
@@ -299,6 +344,8 @@ class ClaudeReader:
             if total > old_total or output > old_output:
                 st.tokens(s, ts, max(total - old_total, 0), max(output - old_output, 0), model)
             if model:
+                local_day = datetime.fromtimestamp(ts).date().isoformat()
+                self.real_tokens[(cache_day[0], local_day, model)] += max(total - old_total, 0)
                 self.cache_tokens[cache_day + (model,)] += int(usage.get("input_tokens") or 0) + output
             self.repeated.update(total=total, output=output)
         for block in msg.get("content") if isinstance(msg.get("content"), list) else []:
@@ -413,8 +460,9 @@ def recover_deleted_prompts(st, reader, root):
                 st.prompt(st.session("claude", sid, cwd), ts, text, key=(ts, text))
 
 
-# /stats keeps daily totals in stats-cache.json after the transcripts are gone. It adds usage once per
-# transcript line, so a reply is counted several times, and books a session on its first UTC day.
+# /stats keeps daily totals in stats-cache.json after the transcripts are gone, in one of two formats.
+# New (has dailyModelTokensVersion): real tokens per local day, cache reads included, so they are used as is.
+# Old: input + output only. It adds usage once per transcript line, so a reply is counted several times, and books a session on its first UTC day.
 # reader.cache_* repeats that method on the transcripts we have: what the cache holds beyond it was
 # deleted, and dividing by the repeat rate turns it back into real tokens. The result is an estimate.
 def recover_deleted_usage(st, reader, root):
@@ -431,28 +479,41 @@ def recover_deleted_usage(st, reader, root):
     s = st.session("claude", "deleted transcripts")
     in_year = lambda day: isinstance(day, str) and day.startswith(f"{st.year}-")
 
+    has_real_totals = "dailyModelTokensVersion" in cache
+    daily_sum = Counter()
+    for row in cache.get("dailyModelTokens") or []:
+        daily_sum.update(row.get("tokensByModel") or {})
+
     for row in cache.get("dailyModelTokens") or []:
         if not in_year(row.get("date")):
             continue
         for model, in_out in (row.get("tokensByModel") or {}).items():
-            deleted = in_out - reader.cache_tokens[(root, row["date"], model)]
             usage = (cache.get("modelUsage") or {}).get(model) or {}
             model_output = usage.get("outputTokens") or 0
             model_in_out = (usage.get("inputTokens") or 0) + model_output
-            if deleted <= 0 or not model_in_out:
-                continue
             model_total = model_in_out + (usage.get("cacheReadInputTokens") or 0) + (
                 usage.get("cacheCreationInputTokens") or 0)
-            total = round(deleted * model_total / model_in_out / repeat_total)
+            # Old daily figures add up to input + output; more than that means cache reads are in there
+            if has_real_totals or daily_sum[model] > model_in_out * 1.05:
+                total = max(in_out - reader.real_tokens[(root, row["date"], model)], 0)
+                output = round(total * model_output / model_total) if model_total else 0
+            elif model_in_out:
+                deleted = max(in_out - reader.cache_tokens[(root, row["date"], model)], 0)
+                total = round(deleted * model_total / model_in_out / repeat_total)
+                output = round(deleted * model_output / model_in_out / repeat_output)
+            else:
+                continue
             s["tokens"] += total
-            s["output"] += round(deleted * model_output / model_in_out / repeat_output)
+            s["output"] += output
             st.models[pretty_model(model)] += total
             st.counts["estimated_tokens"] += total
-    for row in cache.get("dailyActivity") or []:
-        if in_year(row.get("date")):
-            deleted = max((row.get("toolCallCount") or 0) - reader.cache_tools[(root, row["date"])], 0)
-            s["tools"] += deleted
-            st.counts["unnamed_tools"] += deleted
+    # The two formats book a session on different days, so tool calls are compared for the whole year
+    last_day = cache.get("lastComputedDate") or "9999"
+    cached = sum(row.get("toolCallCount") or 0 for row in cache.get("dailyActivity") or [] if in_year(row.get("date")))
+    read = sum(n for (r, day), n in reader.cache_tools.items() if r == root and in_year(day) and day <= last_day)
+    deleted = max(cached - read, 0)
+    s["tools"] += deleted
+    st.counts["unnamed_tools"] += deleted
 
 
 # ---------------------------------------------------------------- Codex

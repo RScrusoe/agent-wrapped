@@ -206,7 +206,7 @@ export function buildFormations(stats, layout) {
     if (r() < 0.08) return gridDot(r, p);
     let x, y;
     do {
-      x = r() * 2.4 - 1.2; y = r() * 2.4 - 1.3;
+      x = r() * 2.4 - 1.2; y = r() * 2.4 - 1.1;
     } while (Math.pow(x * x + y * y - 1, 3) - x * x * y * y * y > 0);
     const step = MATRIX_PX * WORLD_PER_PX;
     p.x = snap(x * 3.6, step); p.y = 4.2 + snap(y * 3.6, step);
